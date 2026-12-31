@@ -1,6 +1,14 @@
 # Sleep Pipeline — n8n Practice Project for Generative Audio & Video
 
-I built this as a practice project to learn three things together: designing a small n8n workflow, generating audio programmatically, and manipulating images/video with code. The goal was to see whether a low-code orchestrator (n8n) can reliably drive a local Python media-generation script end to end :form submission in, finished video package out, with QC checks and a paper trail for every run.
+I built this as a practice project to learn three things together: designing a small n8n workflow, generating audio programmatically, and manipulating images/video with code. The goal was to see whether a low-code orchestrator (n8n) can reliably drive a local Python media-generation script end to end: form submission in, finished video package out, with QC checks and a paper trail for every run.
+
+## Demo
+
+![Sleep Pipeline demo : Execute Workflow, pipeline render, QC approval](docs/sleep-pipeline-demo-excerpt.gif)
+
+Full video (66s, silent with captions): [sleep-pipeline-demo-final.mp4](docs/sleep-pipeline-demo-final.mp4)
+
+The clip shows the real chain: the workflow is executed, the form is submitted (`sleep` / 30s), the local pipeline renders, the manifest is parsed, and the QC gate marks the package `approved_package_ready`. The render wait is sped up and the Approve output is zoomed in at the end; a results card closes the video.
 
 ## What I tried
 
@@ -30,9 +38,9 @@ Each node was tested on its own first (sanitize output, a standalone 60s Execute
 
 | Timestamp (UTC) | Job ID | Preset | Target | Render | QC pass | Metadata source |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 09:18:54 | job_20261231_091842 | sleep | 30s | 13.0s | True | fallback-template |
+| 2026-12-31 09:18:54 | job_20261231_091842 | sleep | 30s | 12.2s | True | fallback-template |
 | 2026-12-31 09:27:22 | job_20261231_092708 | focus | 30s | 13.5s | True | fallback-template |
-| 2026-12-31 09:28:13 | job_20261231_092803 | nightdrive | 30s | 10.3s | True | fallback-template |
+| 2026-12-31 09:28:13 | job_20261231_092803 | nightdrive | 20s | 10.3s | True | fallback-template |
 
 All recorded runs: `qc_errors=[]`, rights recorded as `original/procedural`, API cost ₹0 in demo mode (local compute only, fallback-template metadata). A standalone 60s sleep render through the Execute Command node took 21.8s.
 
@@ -40,24 +48,27 @@ All recorded runs: `qc_errors=[]`, rights recorded as `original/procedural`, API
 
 Prerequisites: Python 3.11+, FFmpeg, Node 18+.
 
-    winget install --id Gyan.FFmpeg -e
-    python -m venv .venv
-    .\.venv\Scripts\Activate.ps1
-    pip install -r requirements.txt
-    python scripts\pipeline.py --preset sleep --seconds 30 --no-metadata-api
+```
+winget install --id Gyan.FFmpeg -e
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python scripts\pipeline.py --preset sleep --seconds 30 --no-metadata-api
+```
 
-Start n8n (pinned 1.123.113 via Corepack/pnpm: plain npm repeatedly hit cache-lock failures on this Windows machine; if prompted to approve build scripts, approve only `isolated-vm` and `sqlite3`):
+Start n8n (pinned 1.123.113 via Corepack/pnpm):
 
-    $env:COREPACK_ENABLE_DOWNLOAD_PROMPT='0'
-    corepack pnpm config set --global block-exotic-subdeps false
-    $env:npm_config_block_exotic_subdeps='false'
-    corepack pnpm dlx n8n@1.123.113
+```
+$env:COREPACK_ENABLE_DOWNLOAD_PROMPT='0'
+corepack pnpm config set --global block-exotic-subdeps false
+$env:npm_config_block_exotic_subdeps='false'
+corepack pnpm dlx n8n@1.123.113
+```
 
-Open http://localhost:5678, import `workflows/sleep-pipeline.json`, and edit the absolute `E:\sleep-pipeline` paths in the Sanitize Input `cmd` to match your folder. Then Execute Workflow and submit the test form.
+Open http://localhost:5678, import `workflows/sleep-pipeline.json`. Then Execute Workflow and submit the test form.
 
 ## Limitations I know of
 
-- **Local/Windows-shaped:** the exported workflow contains absolute `E:\sleep-pipeline` paths and the thumbnail font lookup assumes common Windows/Linux paths. It needs editing before it runs unchanged on another machine.
 - **Approval is a QC gate, not a full human-in-the-loop UI:** passing QC sets `approved_package_ready` automatically; the operator still reviews the manifest/files before using a package. There is no separate approval inbox/notification yet.
 - **Local-only form:** Authentication is `None` and the test form is meant for localhost practice, not public deployment.
 - **Simple sound design:** pads/noise/pulse are pleasant loops but musically basic; the loop crossfade makes audio ~2s shorter than target (QC tolerance absorbs this), and random phase/noise means runs are similar but not bit-identical.
@@ -87,7 +98,8 @@ Open http://localhost:5678, import `workflows/sleep-pipeline.json`, and edit the
 
 ## Files
 
-- `scripts/pipeline.py` : audio + artwork + thumbnail + video render + QC + manifest/jobs logging
-- `workflows/sleep-pipeline.json` : exported n8n workflow (no credentials; demo-safe)
-- `assets/` : owner artwork used as the looping image per preset
-- `outputs/` : generated jobs (gitignored; regenerate locally with the commands above)
+- `scripts/pipeline.py` — audio + artwork + thumbnail + video render + QC + manifest/jobs logging
+- `workflows/sleep-pipeline.json` — exported n8n workflow (no credentials; demo-safe)
+- `assets/` — owner artwork used as the looping image per preset
+- `docs/` — demo GIF preview + full demo MP4 linked above
+- `outputs/` — generated jobs (gitignored; regenerate locally with the commands above)

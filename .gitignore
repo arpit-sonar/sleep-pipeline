@@ -4,6 +4,7 @@ __pycache__/
 .env
 outputs/
 *.mp4
+!docs/*.mp4
 *.wav
 *.log
 .DS_Store
