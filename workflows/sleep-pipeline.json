@@ -1,0 +1,225 @@
+{
+  "name": "Sleep Pipeline Orchestration",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Sleep Pipeline",
+        "formDescription": "Choose a preset and duration. The workflow renders the audio/video package and runs QC.\n",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Preset",
+              "fieldType": "dropdown",
+              "defaultValue": "sleep",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "sleep"
+                  },
+                  {
+                    "option": "focus"
+                  },
+                  {
+                    "option": "nightdrive"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Seconds",
+              "fieldType": "number",
+              "placeholder": "seconds",
+              "defaultValue": "60",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "77f22459-d819-422a-aae1-6432366d28d8",
+      "name": "On form submission",
+      "webhookId": "0e3c083c-fd17-4c25-b9fc-e9fe9ef50c78"
+    },
+    {
+      "parameters": {
+        "jsCode": "const i = $input.first().json;\nconst allowed = ['sleep', 'focus', 'nightdrive'];\nconst rawPreset = i.preset ?? i.Preset ?? i['Select the Theme'] ?? 'sleep';\nconst rawSeconds = i.seconds ?? i.Seconds ?? i['Select a Number'] ?? 60;\nlet preset = String(rawPreset).toLowerCase();\nif (!allowed.includes(preset)) preset = 'sleep';\nlet seconds = parseInt(rawSeconds, 10);\nif (!Number.isFinite(seconds)) seconds = 60;\nseconds = Math.min(600, Math.max(5, seconds));\nconst cmd = `\"E:\\\\sleep-pipeline\\\\.venv\\\\Scripts\\\\python.exe\" E:\\\\sleep-pipeline\\\\scripts\\\\pipeline.py --preset ${preset} --seconds ${seconds} --no-metadata-api`;\nreturn [{ json: { preset, seconds, cmd } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "97dc8e63-e631-4bc8-a4ed-8c4584106c44",
+      "name": "Sanitize Input"
+    },
+    {
+      "parameters": {
+        "command": "={{ $json.cmd }}"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        416,
+        0
+      ],
+      "id": "cfe48bb6-1acf-4f22-9695-dac62c132001",
+      "name": "Run Pipeline"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json || {};\nconst text = typeof item.stdout === 'string' ? item.stdout : '';\nlet manifest = null;\nif (text) {\n  const start = text.lastIndexOf('\\n{');\n  try { manifest = JSON.parse(start >= 0 ? text.slice(start + 1) : text.trim()); } catch (e) { manifest = null; }\n}\nif (!manifest && item.qc_pass !== undefined) manifest = item;\nif (!manifest) {\n  return [{ json: { qc_pass: false, qc_errors: ['Manifest JSON not found in pipeline output.'], exitCode: item.exitCode ?? null, stderr: String(item.stderr || '').slice(-300) } }];\n}\nreturn [{ json: manifest }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        0
+      ],
+      "id": "af9f816c-0889-4050-9a2a-ee601de57ed5",
+      "name": "Parse Manifest"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2b536de9-412b-4526-a642-1be4bcddf15d",
+              "leftValue": "={{ $json.qc_pass }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        848,
+        0
+      ],
+      "id": "0c493cd5-71c4-4225-b078-d989a9338f22",
+      "name": "QC pass?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const m = $input.first().json;\nreturn [{ json: { ...m, status: 'approved_package_ready' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        -112
+      ],
+      "id": "798b56ef-916f-4474-981d-2ffee81df8ba",
+      "name": "Approve Package"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'QC failed: ' + (($json.qc_errors || []).join('; ')) }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1168,
+        96
+      ],
+      "id": "fe84e17a-dae7-4b51-8420-fc5c16f1e7fb",
+      "name": "Stop and Error"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Sanitize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Input": {
+      "main": [
+        [
+          {
+            "node": "Run Pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Pipeline": {
+      "main": [
+        [
+          {
+            "node": "Parse Manifest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Manifest": {
+      "main": [
+        [
+          {
+            "node": "QC pass?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "QC pass?": {
+      "main": [
+        [
+          {
+            "node": "Approve Package",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "ac774117-954b-4d7e-88ea-9d41a5352efb",
+  "meta": {
+    "instanceId": "ece127b88b1d1dd7a113bcb160753100ccce20369a6ed672f35063188e4bae6e"
+  },
+  "id": "ZtS8MNO4pwXEjVGn",
+  "tags": []
+}
